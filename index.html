@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cisco Live NOC | Asset Explorer</title>
+    <link rel="icon" type="image/jpeg" href="https://cl-freebsd.cleur.network/~pweijden/noc-holo.jpg">
+    <style>
+        :root {
+            --cisco-blue: #04A6E1;
+            --cisco-dark: #005072;
+            --cisco-midnight: #001a26;
+            --white: #ffffff;
+            --cisco-font: 'CiscoSans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            --transition: all 0.3s cubic-bezier(0.165, 0.84, 0.44, 1);
+        }
+
+        body {
+            font-family: var(--cisco-font);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f4f7f9;
+        }
+
+        /* HEADER */
+        header {
+            background: linear-gradient(90deg, var(--cisco-dark) 0%, #007aa3 100%);
+            color: var(--white);
+            padding: 0.4rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            z-index: 100;
+            cursor: pointer;
+        }
+
+        header:hover { filter: brightness(1.05); }
+        .header-left { display: flex; align-items: center; gap: 20px; height: 65px; }
+        
+        .logo-img {
+            height: 55px !important; /* Explicit height */
+            width: auto;
+            display: block;
+            background: transparent;
+            /* This filters out the black background of the PNG */
+            mix-blend-mode: screen; 
+            /* Ensures the white parts are bright and visible */
+            filter: brightness(1.1) contrast(1.1); 
+            pointer-events: none;
+        }
+
+        .separator { height: 30px; width: 1px; background: rgba(255, 255, 255, 0.3); }
+        .noc-tagline { font-size: 1.2rem; font-weight: 300; letter-spacing: 1px; text-transform: uppercase; }
+        
+        #clock { 
+            font-size: 0.95rem; 
+            font-weight: 300; 
+            letter-spacing: 1px; 
+            text-transform: uppercase; 
+            text-align: right;
+        }
+
+        .main-container { display: flex; flex: 1; overflow: hidden; }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 350px;
+            background: var(--white);
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            z-index: 20;
+        }
+
+        .search-container { margin-bottom: 15px; }
+        #fileSearch {
+            width: 100%; padding: 12px 18px; border-radius: 50px; border: 1px solid #ddd;
+            font-family: var(--cisco-font); font-size: 0.85rem; outline: none; transition: var(--transition);
+            box-sizing: border-box;
+        }
+        #fileSearch:focus { border-color: var(--cisco-blue); box-shadow: 0 0 8px rgba(4, 166, 225, 0.2); }
+
+        #playlistControls {
+            display: none; margin-bottom: 15px; gap: 8px; background: #f0fff4; 
+            padding: 10px; border-radius: 10px; border: 1px solid #2b9348;
+        }
+
+        .sidebar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .path-indicator {
+            font-size: 0.65rem; color: var(--cisco-blue); font-weight: 700; text-transform: uppercase;
+            margin-bottom: 15px; background: #f0faff; padding: 6px 12px; border-radius: 4px; border-left: 3px solid var(--cisco-blue);
+        }
+
+        #fileList { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+
+        /* BUTTONS */
+        .nav-btn {
+            all: unset; padding: 10px 15px; border-radius: 50px; cursor: pointer;
+            transition: var(--transition); font-size: 0.85rem; font-weight: 600;
+            display: flex; align-items: center; gap: 10px; border: 1px solid #eee;
+        }
+        .btn-folder { color: var(--cisco-dark); background: #fff; border-left: 4px solid var(--cisco-blue); }
+        .btn-folder:hover { border-color: var(--cisco-blue); background: #f0faff; transform: translateX(5px); }
+        .btn-file { color: #555; background: #fafafa; position: relative; }
+        .btn-file:hover { border-color: var(--cisco-blue); background: #fff; transform: translateX(5px); }
+        .btn-file.active { background: var(--cisco-blue); color: white; border-color: var(--cisco-blue); }
+        .btn-back { background: var(--cisco-dark); color: white; margin-bottom: 10px; justify-content: center; font-size: 0.75rem; text-transform: uppercase; }
+
+        .video-checkbox { width: 16px; height: 16px; accent-color: #2b9348; cursor: pointer; }
+
+        /* VIEWER */
+        .viewer-container { flex: 1; display: flex; flex-direction: column; background: #000; position: relative; }
+        .viewer-header {
+            background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px);
+            padding: 10px 24px; border-bottom: 1px solid #ddd;
+            display: none; justify-content: space-between; align-items: center; z-index: 50;
+        }
+        #content-display { flex: 1; position: relative; overflow: hidden; }
+        
+        .hero-video-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        #bg-video { width: 100%; height: 100%; object-fit: cover; filter: brightness(0.6); }
+        .hero-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 2; color: white; text-align: center; pointer-events: none;
+        }
+
+        iframe, img, .text-box, #mainVideoPlayer { 
+            width: 100%; height: 100%; border: none; display: none; position: relative; z-index: 10; background: white; 
+        }
+        #mainVideoPlayer { background: #000; z-index: 15; }
+        img { object-fit: contain; background: #111; }
+        .text-box { padding: 40px; overflow-y: auto; white-space: pre-wrap; font-family: 'Courier New', monospace; }
+
+        /* CONTROLS */
+        .refresh-btn { background: none; border: none; cursor: pointer; font-size: 1.2rem; color: var(--cisco-blue); transition: transform 0.6s ease; }
+        .refresh-btn:hover { transform: rotate(360deg); }
+        .spinning { animation: spin 1s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        .action-btn { background: var(--cisco-blue); color: white; border: none; padding: 8px 18px; border-radius: 50px; cursor: pointer; font-weight: 700; font-size: 0.75rem; transition: var(--transition); }
+        .action-btn:hover { filter: brightness(1.1); }
+        .back-to-dash { background: #ff3b30; display: none; }
+
+        body.fullscreen-mode header, body.fullscreen-mode .sidebar { display: none; }
+        body.fullscreen-mode .back-to-dash { display: inline-block; }
+        body.fullscreen-mode .expand-btn { display: none; }
+    </style>
+</head>
+<body>
+
+<header onclick="window.location.reload()" title="Click to refresh page">
+    <div class="header-left">
+        <img src="https://www.ciscolive.com/c/dam/r/ciscolive/headlibs/img/emea/dates-white-emea-2026.png" alt="Cisco Live EMEA 2026" class="logo-img">
+        <div class="separator"></div>
+        <div class="noc-tagline">NOC Team</div>
+    </div>
+    <div id="clock"></div>
+</header>
+
+<div class="main-container">
+    <div class="sidebar">
+        <div class="search-container">
+            <input type="text" id="fileSearch" placeholder="Search all assets..." autocomplete="off">
+        </div>
+
+        <div id="playlistControls">
+            <button class="action-btn" onclick="startPlaylist()" style="flex:1; background: #2b9348;">▶ Play Playlist</button>
+            <button class="action-btn" onclick="clearPlaylist()" style="background: #ff3b30;">Clear</button>
+        </div>
+
+        <div class="sidebar-header">
+            <h2 style="font-size: 0.7rem; letter-spacing: 1px; color: #999; margin: 0;">NAVIGATOR</h2>
+            <button id="refreshBtn" class="refresh-btn" onclick="scanDirectory(currentPath)">↻</button>
+        </div>
+        <div id="currentPathDisplay" class="path-indicator">Root /</div>
+        <div id="fileList">Initializing...</div>
+    </div>
+
+    <div class="viewer-container">
+        <div class="viewer-header" id="viewerHeader">
+            <span id="fileTitle" style="color:var(--cisco-dark); font-weight:700;"></span>
+            <div>
+                <button class="action-btn expand-btn" onclick="toggleFullscreen(true)">⛶ Full Screen</button>
+                <button class="action-btn back-to-dash" onclick="toggleFullscreen(false)">Exit Full Screen</button>
+            </div>
+        </div>
+
+        <div id="content-display">
+            <div id="emptyState" class="hero-video-container">
+                <video id="bg-video" autoplay loop muted playsinline>
+                    <source src="https://www.ciscolive.com/c/dam/r/ciscolive/assets/home/2025/i/hero-container-video.mp4" type="video/mp4">
+                </video>
+                <div class="hero-overlay">
+                    <h3 style="font-size: 3.5rem; font-weight: 300; margin:0; letter-spacing: -2px;">GO BEYOND</h3>
+                    <p style="opacity: 0.7; font-size: 1.1rem; margin-top: 10px;">NOC Asset Management Portal</p>
+                </div>
+            </div>
+            
+            <img id="imgViewer">
+            <iframe id="iframeViewer"></iframe>
+            <div id="textViewer" class="text-box"></div>
+            <video id="mainVideoPlayer" controls></video>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentPath = ""; 
+    let globalIndex = []; 
+    let playlist = [];
+    let currentPlaylistIndex = 0;
+
+    const fileListContainer = document.getElementById('fileList');
+    const pathDisplay = document.getElementById('currentPathDisplay');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const searchInput = document.getElementById('fileSearch');
+    const playlistControls = document.getElementById('playlistControls');
+    
+    const imgViewer = document.getElementById('imgViewer');
+    const iframeViewer = document.getElementById('iframeViewer');
+    const textViewer = document.getElementById('textViewer');
+    const mainVideoPlayer = document.getElementById('mainVideoPlayer');
+    const viewerHeader = document.getElementById('viewerHeader');
+    const emptyState = document.getElementById('emptyState');
+    const bgVideo = document.getElementById('bg-video');
+
+    function toggleFullscreen(enable) { document.body.classList.toggle('fullscreen-mode', enable); }
+
+    // FILE LOADING
+    async function loadFile(filePath) {
+        emptyState.style.display = 'none';
+        viewerHeader.style.display = 'flex';
+        [imgViewer, iframeViewer, textViewer, mainVideoPlayer].forEach(el => el.style.display = 'none');
+        mainVideoPlayer.pause();
+        bgVideo.pause();
+
+        document.getElementById('fileTitle').innerText = decodeURIComponent(filePath.split('/').pop());
+        
+        const ext = filePath.split('.').pop().toLowerCase();
+        if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'].includes(ext)) {
+            imgViewer.src = filePath; imgViewer.style.display = 'block';
+        } else if (['mp4', 'webm', 'ogg'].includes(ext)) {
+            mainVideoPlayer.src = filePath; mainVideoPlayer.style.display = 'block'; mainVideoPlayer.play();
+        } else if (['txt', 'log', 'js', 'json', 'md', 'css'].includes(ext)) {
+            const r = await fetch(filePath); textViewer.innerText = await r.text();
+            textViewer.style.display = 'block';
+        } else {
+            iframeViewer.src = (ext === 'pdf') ? `${filePath}#view=FitH` : filePath;
+            iframeViewer.style.display = 'block';
+        }
+    }
+
+    // PLAYLIST LOGIC
+    function togglePlaylist(path, isChecked) {
+        if (isChecked) playlist.push(path);
+        else playlist = playlist.filter(p => p !== path);
+        playlistControls.style.display = playlist.length > 0 ? 'flex' : 'none';
+    }
+
+    function clearPlaylist() {
+        playlist = [];
+        playlistControls.style.display = 'none';
+        scanDirectory(currentPath);
+    }
+
+    function startPlaylist() {
+        if (playlist.length === 0) return;
+        currentPlaylistIndex = 0;
+        playNextInPlaylist();
+    }
+
+    function playNextInPlaylist() {
+        if (currentPlaylistIndex >= playlist.length) currentPlaylistIndex = 0; // Loop
+        const path = playlist[currentPlaylistIndex];
+        loadFile(path);
+        currentPlaylistIndex++;
+    }
+
+    mainVideoPlayer.onended = () => {
+        if (playlist.length > 0) playNextInPlaylist();
+    };
+
+    // SEARCH INDEXER
+    async function buildGlobalIndex(path = "") {
+        try {
+            const response = await fetch('./' + path);
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const links = Array.from(doc.querySelectorAll('a'));
+            const currentFileName = window.location.pathname.split('/').pop();
+
+            for (const link of links) {
+                const href = link.getAttribute('href');
+                if (!href || href.startsWith('?') || href.startsWith('/') || href === 'index.html' || href === currentFileName || href === '../') continue;
+                const fullPath = path + href;
+                const isDir = href.endsWith('/');
+                globalIndex.push({ name: href, path: fullPath, isDir: isDir });
+                if (isDir) await buildGlobalIndex(fullPath);
+            }
+        } catch (e) {}
+    }
+
+    searchInput.addEventListener('input', (e) => {
+        const term = e.target.value.toLowerCase();
+        if (term === "") { pathDisplay.style.display = "block"; scanDirectory(currentPath); return; }
+        pathDisplay.style.display = "none";
+        const results = globalIndex.filter(item => item.name.toLowerCase().includes(term));
+        renderList(results, true);
+    });
+
+    // RENDERER
+    function renderList(items, isSearch = false) {
+        fileListContainer.innerHTML = '';
+
+        if (!isSearch && currentPath !== "") {
+            const backBtn = document.createElement('button');
+            backBtn.className = 'nav-btn btn-back';
+            backBtn.innerHTML = `⬅ Up One Level`;
+            backBtn.onclick = () => {
+                const parts = currentPath.split('/').filter(p => p !== "");
+                parts.pop();
+                scanDirectory(parts.length > 0 ? parts.join('/') + '/' : "");
+            };
+            fileListContainer.appendChild(backBtn);
+        }
+
+        const dirs = items.filter(i => i.isDir).sort((a, b) => a.name.localeCompare(b.name));
+        const files = items.filter(i => !i.isDir).sort((a, b) => a.name.localeCompare(b.name));
+
+        [...dirs, ...files].forEach(item => {
+            const btn = document.createElement('button');
+            btn.className = `nav-btn ${item.isDir ? 'btn-folder' : 'btn-file'}`;
+            const ext = item.name.split('.').pop().toLowerCase();
+            const isVideo = ['mp4', 'webm', 'ogg'].includes(ext);
+
+            if (isVideo && !item.isDir) {
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'video-checkbox';
+                cb.checked = playlist.includes(item.path);
+                cb.onclick = (e) => { e.stopPropagation(); togglePlaylist(item.path, cb.checked); };
+                btn.appendChild(cb);
+            }
+
+            const displayName = item.isDir ? item.name : item.name.replace(/\.[^/.]+$/, "");
+            const label = document.createElement('span');
+            label.innerHTML = `<span>${item.isDir ? '📁' : '📄'}</span> ${decodeURIComponent(displayName)}`;
+            btn.appendChild(label);
+
+            btn.onclick = () => {
+                if (item.isDir) { searchInput.value = ""; scanDirectory(item.path); }
+                else {
+                    document.querySelectorAll('.btn-file').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    loadFile(item.path);
+                }
+            };
+            fileListContainer.appendChild(btn);
+        });
+    }
+
+    async function scanDirectory(path) {
+        currentPath = path;
+        pathDisplay.innerText = "Root / " + decodeURIComponent(path);
+        refreshBtn.classList.add('spinning');
+        try {
+            const response = await fetch('./' + path);
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const links = Array.from(doc.querySelectorAll('a'));
+            const currentFileName = window.location.pathname.split('/').pop();
+            const items = links.map(l => {
+                const h = l.getAttribute('href');
+                if (!h || h.startsWith('?') || h.startsWith('/') || h === 'index.html' || h === currentFileName || h === '../') return null;
+                return { name: h, path: path + h, isDir: h.endsWith('/') };
+            }).filter(i => i !== null);
+            renderList(items);
+        } finally { setTimeout(() => refreshBtn.classList.remove('spinning'), 600); }
+    }
+
+    // CLOCK
+    setInterval(() => { 
+        const now = new Date();
+        const d = now.toLocaleDateString([], { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+        const t = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        document.getElementById('clock').innerText = `${d} | ${t}`; 
+    }, 1000);
+
+    scanDirectory("");
+    buildGlobalIndex();
+</script>
+</body>
+</html>
